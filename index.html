@@ -50,7 +50,7 @@ h2{font-size:clamp(28px,4vw,50px)}
 #sp.on{border-color:var(--gold);box-shadow:0 0 22px 6px rgba(255,255,255,.7)}
 #quitBtn{position:absolute;right:16px;top:clamp(72px,10vh,96px);display:none;flex-direction:column;align-items:center;min-height:52px;padding:6px 18px;border:3px solid #fff;border-radius:18px;background:rgba(11,26,61,.8);color:#fff;font:800 18px/1.1 "M PLUS Rounded 1c",sans-serif;cursor:pointer}
 #quitBtn small{font:12px/1.2 "M PLUS Rounded 1c",sans-serif;font-weight:800;opacity:.85;margin-top:3px}
-.ov{position:absolute;inset:0;display:none;padding:clamp(14px,2.6vw,36px);background:rgba(11,26,61,.6);overflow-y:auto;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,2.4vh,28px);text-align:center}
+.ov{position:absolute;inset:0;display:none;padding:clamp(14px,2.6vw,36px);background:rgba(11,26,61,.6);overflow-x:hidden;overflow-y:auto;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,2.4vh,28px);text-align:center}
 .ov.on{display:flex}
 .btnhint{display:inline-flex;align-items:center;gap:12px;font:800 clamp(20px,2.6vw,32px)/1.2 "M PLUS Rounded 1c",sans-serif;background:var(--red);border-radius:999px;padding:10px 28px}
 .blink{animation:blink 1.4s ease-in-out infinite}
@@ -2353,7 +2353,7 @@ const Mochi={
     B.forEach((b,i)=>{const nx=B[i+1];if(!nx)return;const len=(nx.t-b.t)/4,lv=b.t<16?0:b.t<31?1:2;
       for(let k=0;k<4;k++)M.push({t:b.t+len*k,d:k===0,n:i,k,len,lv})});
     this.mt=0;this.mn=0;
-    this.mi=0;this.relock=0},
+    this.mi=0;this.relock=0;this.er=0},
   /* --- the song --- */
   begin(){if(playMusic('mochi',true))music.playbackRate=1},
   hasSong(){return musicId==='mochi'&&!!music},
@@ -2363,8 +2363,11 @@ const Mochi={
     if(!this.hasSong())return;const a=music,P=MO_B*2,s=a.currentTime-START.mochi;
     if(a.playbackRate!==r)a.playbackRate=r;
     if(a.paused||s<.02)return;
-    if(this.relock){this.relock=0;const b=this.next(),c=b?Math.min(this.clk,b.t-.7):this.clk;this.clk=c-(((c-s)%P)+P)%P;return}
-    let e=(((s-this.clk)%P)+P)%P;if(e>MO_B)e-=P;this.clk+=Math.max(-.5*dt,Math.min(dt,e*8*dt))},
+    if(this.relock){this.relock=0;const b=this.next(),c=b?Math.min(this.clk,b.t-.7):this.clk;this.clk=c-(((c-s)%P)+P)%P;this.er=0;return}
+    let e=(((s-this.clk)%P)+P)%P;if(e>MO_B)e-=P;
+    // the browser reports the song's position a little unevenly, so follow a smoothed difference and change the belt's speed by 5 % at most:
+    // quicker corrections made the belt sway, which is unpleasant to watch. Only a real slip (a stutter) is caught up faster
+    this.er+=(e-this.er)*Math.min(1,dt*4);const m=Math.abs(this.er)>.07?.35:.05;this.clk+=Math.max(-m,Math.min(m,this.er*1.5))*dt},
   // the song and the belt speed up together: as written for 15 s, then little by little to 1.2 times at the end (steps of .02, so the song isn't re-stretched every frame)
   tempo(){return 1+Math.round(10*Math.max(0,Math.min(1,(this.sec-left-15)/(this.sec-18))))/50},
   rate(){return this.tempo()*(!this.duo&&spOn()&&CH[ch].slow?.62:1)},
@@ -2482,8 +2485,16 @@ const Mochi={
     if(this.poop)drawItem(g,'prank',this.poop.x,this.poop.y,S*.5,this.poop.r);
     // how close the next mochi is: a small bar on the mortar's foot
     const bw=S*.9;g.fillStyle='rgba(20,10,24,.7)';rrect(g,cx-bw/2,base-S*.17,bw,S*.11,S*.05);g.fill();g.fillStyle='#ffe14d';if(w>.04){rrect(g,cx-bw/2+2,base-S*.17+2,(bw-4)*w,S*.11-4,S*.04);g.fill()}
-    this.drawBelt();
+    this.drawBelt();if(mode==='play')this.guide();
   },
+  // the first presses are counted in: 「せーの」, then 「いま！」 a moment early, so that a child who presses on seeing it is in time.
+  // Six presses, or up to twelve while fewer than four have been hit
+  guide(){
+    const b=this.next();if(!b||b.k==='prank'||cutT>0)return;const n=this.beats.indexOf(b),c=this.cnt;if(n>=12||(n>=6&&c.p+c.g+c.o>=4))return;
+    const d=b.t-this.clk;if(d>.92)return;
+    const now=d<.24,i=b.k==='pon'?0:1,z=S*(now?(this.duo?.45:.52)+.05*Math.sin(elapsed*22):.32),x=this.duo?this.markX(i):Math.max(S*.85,W/2-S*1.85),y=this.beltY()+(this.duo?S*.76:0); // 2 players: right under that player's mark
+    g.textAlign='center';g.textBaseline='middle';
+    outlined(now?'いま！':'せーの',x,y,z,now?'#ffe14d':'#fff',now?'#d8352c':undefined)},
   draw(){this.drawScene();drawBubble(W/2-S*2.3,GY-S*1.5)}
 };
 
@@ -2505,12 +2516,24 @@ const MochiDuo=Object.assign({},Mochi,DuoBase,{
       else if(act){g.strokeStyle='#ffe14d';g.lineWidth=z*.08;g.lineCap='round';g.beginPath();g.arc(mx,my-z*1.05,z*.72,-2.6,-.6);g.stroke();const a=-.6,ax=mx+Math.cos(a)*z*.72,ay=my-z*1.05+Math.sin(a)*z*.72;g.fillStyle='#ffe14d';g.beginPath();g.moveTo(ax+z*.16,ay-z*.06);g.lineTo(ax-z*.12,ay-z*.02);g.lineTo(ax+z*.04,ay+z*.2);g.fill()}
       const bx=x+cw*.8,by=y+ch0*.55,br=Math.min(cw*.12,ch0*.16);starBtn(bx,by,br,act);
       const lb=KEYS?(i?'K キー':'S キー'):'ボタン';outlined(lb,bx,by+br*1.65,fit(lb,cw*.34,br*.62),'#ffe14d')}
-    const r1='じぶんの マークが まるに かさなったら ★！',r2='うんちが きたら ふたり いっしょに ★！',ry=top+gap+ch0,rh=ph-gap-ch0;
+    const r1='わっかが じぶんの マークに かさなったら ★！',r2='うんちが きたら ふたり いっしょに ★！',ry=top+gap+ch0,rh=ph-gap-ch0;
     outlined(r1,W/2,ry+rh*.36,fit(r1,pw*.94,rh*.3),'#fff');outlined(r2,W/2,ry+rh*.74,fit(r2,pw*.9,rh*.22),'#ffb9dc');
-    outlined(Math.ceil(cnt),W/2,(top+Math.min(top,96))/2+S*.02,Math.min(top*.55,S*.6),'#fff')},
+    if(cnt<=3)outlined(Math.ceil(cnt),W/2,(top+Math.min(top,96))/2+S*.02,Math.min(top*.55,S*.6),'#fff')},
   thumb(c,w,h){Mochi.thumb(c,w,h);duoThumbBadge(c,w*.17,h*.24,h,0);duoThumbBadge(c,w*.83,h*.24,h,1)},
   init(){Mochi.init.call(this);this.duoInit(()=>({}))},
   begin(){this.phase='play';Mochi.begin.call(this)},
+  // no moving belt here (following the sliding 1P / 2P marks with the eyes made people feel sick): each player has a mark that stays put,
+  // and a ring closes in on it; press when the ring meets the mark. While the poop is there both marks turn into ★
+  markX(i){return W/2+(i?1:-1)*S*1.4},
+  drawBelt(){
+    const y=this.beltY(),R=S*.34,LEAD=1.15,po=mode==='play'&&this.poopNow();
+    for(const i of[0,1]){const x=this.markX(i),k=i?'turn':'pon',up=this.beats.filter(b=>!b.done&&b.k===k&&b.t-this.clk<LEAD),nx=up[0],on=!po&&nx&&Math.abs(nx.t-this.clk)<MO_WIN[0];
+      g.fillStyle='rgba(20,10,24,.62)';g.beginPath();g.arc(x,y,R*1.3,0,7);g.fill();
+      if(po){const p2=this.pressed(po,i);starBtn(x,y,R*(p2?1.1:.92+.08*Math.sin(elapsed*12)),p2)}
+      else{g.globalAlpha=nx||mode==='count'?1:.5;this.badgeDot(x,y,R*(on?1.12:1),i,on);g.globalAlpha=1;
+        for(const b of up){const q=Math.max(0,(b.t-this.clk)/LEAD);g.globalAlpha=1-.65*q;g.strokeStyle=q<.1?'#ffe14d':'#fff';g.lineWidth=Math.max(4,S*.05);g.beginPath();g.arc(x,y,R*(1.06+1.5*q),0,7);g.stroke()}
+        g.globalAlpha=1}
+      if(KEYS)outlined(i?'K':'S',x+(i?1:-1)*R*1.75,y,S*.24,'#ffe14d')}},
   // the poop has landed and is the next thing to deal with: both players must press together (within SYNC seconds) to brush it off
   SYNC:.4,
   poopNow(){const b=this.next();return b&&b.k==='prank'&&b.t-this.clk<1.1?b:null},
@@ -2524,12 +2547,8 @@ const MochiDuo=Object.assign({},Mochi,DuoBase,{
   update(dt,play){this.pickTick(dt);Mochi.update.call(this,dt,play)},
   cast(){return this.st.map(s=>moodT>0&&mood&&ok(moods[s.c][mood])?moods[s.c][mood]:fulls[s.c])},
   draw(){this.drawScene();
-    if(this.phase==='play'||this.phase==='count'){this.badge(W/2-S*1.4,GY-S*1.5,0,.7);this.badge(W/2+S*1.4,GY-S*1.5,1,.7);
-      // whose turn it is
-      const b=this.next(),po=this.poopNow();
-      if(po&&mode==='play'){for(const i of[0,1]){const x=W/2+(i?1:-1)*S*1.4,y=GY-S*1.95,on=this.pressed(po,i);starBtn(x,y,S*(on?.3:.24+.03*Math.sin(elapsed*12)),on);if(KEYS)outlined(i?'K':'S',x+S*.42,y,S*.24,'#ffe14d')}
-        outlined('ふたり いっしょに ★！',W/2,this.beltY()-S*.62,Math.min(S*.34,W*.05),'#ffe14d','#d8352c')}
-      else if(b&&b.k!=='prank'&&mode==='play'){const i=b.k==='pon'?0:1,x=W/2+(i?1:-1)*S*1.4,y=GY-S*1.95,on=Math.abs(b.t-this.clk)<MO_WIN[1];starBtn(x,y,S*(on?.24:.19),on);if(KEYS)outlined(i?'K':'S',x+S*.36,y,S*.24,'#ffe14d')}}
+    if(this.phase==='play'||this.phase==='count'){ // (no name tags on the heads: each player's mark is right above the character)
+      if(mode==='play'&&this.poopNow()){outlined('ふたり',W/2,this.beltY()-S*.2,S*.34,'#ffe14d','#d8352c');outlined('いっしょに！',W/2,this.beltY()+S*.2,S*.32,'#ffe14d','#d8352c')}}
     if(this.phase==='result'){this.drawTogether();return}
     this.drawOverlays()},
   // no winner: both cheer over the mochi they made
@@ -2861,7 +2880,7 @@ function finish(){
   $('rTitle').textContent=gm.name+' ランキング';
   renderRank($('rankEnd'),gm.id,myId,5);
   if(gm.resultText)$('rSub').textContent=`${S2.length}にん中　`+gm.resultText();
-  setTimeout(()=>{drawOmikuji();show('oEnd')},600);
+  setTimeout(()=>{if(mode!=='end'||myId!==no)return;drawOmikuji();show('oEnd')},600); // (not if staff has already closed it with Esc)
   setTimeout(()=>{if(mode==='end')playTitle()},2600);
 }
 function updHud(){
@@ -2945,7 +2964,7 @@ function update(dt){
     G().update(dt,false);
     if(G().holdCount?.()){}else{ // (the duel holds the countdown while the players pick)
     cnt-=dt;const c=Math.ceil(cnt);
-    if(c!==lastCnt&&c>0){lastCnt=c;sfx.beep(false)}
+    if(c!==lastCnt&&c>0){lastCnt=c;if(c<=3)sfx.beep(false)}
     if(cnt<=0){mode='play';lastCnt=4;elapsed=0;startT=.9;sfx.beep(true);G().begin?.();if(!G().ownMusic&&!playMusic(G().id))setTimeout(jingle,250)}}
   }else if(mode==='play'&&cutT>0){
     // the special-move name band is showing: everything waits, so it never gets in the way
