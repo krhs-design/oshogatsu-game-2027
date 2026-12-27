@@ -419,7 +419,7 @@ const AUTO_SEC=60, END_IDLE=HALL?20:60, SP_SEC=6;
 // rhythm: one line per difficulty (かんたん/ふつう/むずかしい), about 65% of a perfect run
 // survivor has no score line either: the sticker is for beating the director (see Survivor.prizeOk)
 // rhythm かんたん has no score line: the sticker is for catching every present ぴったり (see Rhythm.prizeOk)
-const PRIZE={catch:18000,chimney:42000,race:15000,rhythm:[Infinity,17500,34000],survivor:Infinity,puzzle:16000,tree:6000,mochi:14500,hane:12000,fuku:15500};
+const PRIZE={catch:18000,chimney:42000,race:15000,rhythm:[Infinity,17500,34000],survivor:Infinity,puzzle:16000,tree:6000,mochi:14500,hane:12000,fuku:12000};
 const prizeLine=()=>{const p=PRIZE[G().id];return Array.isArray(p)?p[ch]:p};
 let prizeShown=false,endIdle=END_IDLE,prizeHold=false;
 // optional real sticker design (img/sticker.png); if the file isn't there the character sticker is drawn instead
