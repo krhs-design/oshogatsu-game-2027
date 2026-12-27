@@ -419,7 +419,7 @@ const AUTO_SEC=60, END_IDLE=HALL?20:60, SP_SEC=6;
 // rhythm: one line per difficulty (かんたん/ふつう/むずかしい), about 65% of a perfect run
 // survivor has no score line either: the sticker is for beating the director (see Survivor.prizeOk)
 // rhythm かんたん has no score line: the sticker is for catching every present ぴったり (see Rhythm.prizeOk)
-const PRIZE={catch:18000,chimney:42000,race:15000,rhythm:[Infinity,17500,34000],survivor:Infinity,puzzle:16000,tree:6000,mochi:14500,hane:12000,fuku:12000};
+const PRIZE={catch:18000,chimney:42000,race:15000,rhythm:[Infinity,17500,34000],survivor:Infinity,puzzle:16000,tree:7000,mochi:14500,hane:12000,fuku:12000};
 const prizeLine=()=>{const p=PRIZE[G().id];return Array.isArray(p)?p[ch]:p};
 let prizeShown=false,endIdle=END_IDLE,prizeHold=false;
 // optional real sticker design (img/sticker.png); if the file isn't there the character sticker is drawn instead
@@ -2565,9 +2565,9 @@ const MochiDuo=Object.assign({},Mochi,DuoBase,{
 /* ---------- はねつき: a battledore rally ----------
    The shuttle flies to one of three places; press that place's button (blue / ★ / red) when the shrinking circle meets the ring.
    Enough good returns in a row and the other side misses: "いっぽん！", and they get ink on the face. Miss, and you do.
-   Now and then the director throws his poop instead: leave it alone. Specials: magnet = the rally stops and every press of any button is an attack (see mash), slow = slower and ×2,
+   Now and then the director throws his poop instead: leave it alone. Specials: magnet = mash to grow a giant shuttle, then one big smash with ★ (see bs), slow = slower and ×2,
    chop = every return is a smash that wins the point. */
-const HN_WIN=[.12,.22,.34],HN_IPPON=1000,HN_MASH=12; // HN_MASH = presses for one "いっぽん" during the hurricane
+const HN_WIN=[.12,.22,.34],HN_IPPON=1000,HN_FULL=20,HN_BIG={charge:3.4,set:.4,aim:1.1,fly:.32}; // HN_FULL = presses for the biggest shuttle; HN_BIG = seconds of each part of the hurricane
 function drawShuttle(c,x,y,s,rot){
   c.save();c.translate(x,y);c.rotate(rot);c.lineJoin='round';
   for(const[a,col]of[[-.5,'#ff5a4e'],[.5,'#3fae5a'],[0,'#ffd21f']]){c.save();c.rotate(a);c.fillStyle=col;c.strokeStyle='#fff';c.lineWidth=s*.05;c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-s*.3,-s*.3,-s*.22,-s*.75,0,-s*.85);c.bezierCurveTo(s*.22,-s*.75,s*.3,-s*.3,0,0);c.fill();c.stroke();c.restore()}
@@ -2582,22 +2582,41 @@ const Hane={
   hint:'はねが くる ばしょの ボタンを おそう！',hint2:'うんちは うたないでね！',sec:45,gmax:9,autoFire:.6,comboAt:[.2,.5],
   thumb(c,w,h){thumbSky(c,w,h);for(const[i,x]of[[0,.24],[1,.77]]){const im=fulls[i];if(ok(im)){const ih=h*.6,iw=ih*im.naturalWidth/im.naturalHeight;c.drawImage(im,w*x-iw/2,h*.95-ih,iw,ih)}}
     drawHagoita(c,w*.42,h*.78,h*.32,.35);drawHagoita(c,w*.59,h*.74,h*.32,-.35);drawShuttle(c,w*.5,h*.3,h*.24,.5)},
-  init(){this.st='wait';this.t=.7;this.lane=0;this.last=0;this.kind='hane';this.rally=0;this.need=4;this.round=0;this.won=0;this.opp=[(ch+1)%3,(ch+2)%3,3];this.oi=0;this.om=0;this.swing=0;this.sl=0;this.osw=0;this.lock=0;this.from=0;this.T=1.35;this.px=0;this.shots=[];this.mc=0;this.mashing=false},
+  init(){this.st='wait';this.t=.7;this.lane=0;this.last=0;this.kind='hane';this.rally=0;this.need=4;this.round=0;this.won=0;this.opp=[(ch+1)%3,(ch+2)%3,3];this.oi=0;this.om=0;this.swing=0;this.sl=0;this.osw=0;this.lock=0;this.from=0;this.T=1.35;this.px=0;this.shots=[];this.bs=null;this.blow=false;this.shake=0},
   lx(l){return W/2+l*Math.min(W*.27,S*2.1)},hy(){return GY-S*1.02},oy(){return GY-S*1.62},ox(){return W/2},
   prog(){return 1-left/this.sec},
   serve(poop){this.st='in';this.t=0;this.osw=1;this.kind=poop?'prank':'hane';let l;do l=Math.floor(Math.random()*3)-1;while(l===this.last&&Math.random()<.7);this.last=this.lane=l;
     this.T=Math.max(.72,1.4-.03*this.rally-.38*this.prog());tone(N.E6,.05,0,'triangle',.1)},
   hold(d){this.st='wait';this.t=d},
-  // napo's special: no shuttle to wait for, each press sends one flying at the other side
-  mash(){return spOn()&&!!CH[ch].magnet},
+  // napo's special: bs = {ph,t,n}. charge = every press of any button makes the shuttle bigger, set = a breath (hands are still mashing),
+  // aim = ★ when the circle meets the ring, fly = it hits. Without a press it goes by itself, only a little weaker
+  fire(){if(CH[ch].magnet)this.bs={ph:'charge',t:0,n:0,fresh:1}},
+  bigAt(){const z=S*(.5+.85*this.bs.n/HN_FULL);return [W/2,this.hy()-S*.35-z*.28,z]},
+  bigSmash(q){const b=this.bs;b.ph='fly';b.t=0;b.q=q;this.sl=0;this.swing=1;drum(.5,150,0,.5);tone(q<3?1300-q*180:600,.1,0,'square',.1);
+    if(q<3)award([160,105,65][q],W/2,this.hy()-S*.4,['ぴったり！','いいね！','おしい！'][q],0)},
+  bigStep(dt){const b=this.bs;spT=Math.max(spT,.1);
+    // the shuttle in the air is swept away; if it was already the winning return, that point still counts
+    if(b.fresh){b.fresh=0;this.lock=0;if(this.st==='out'&&this.win)this.ippon();this.st='wait'}
+    b.t+=dt;
+    if(b.ph==='aim'){if(b.t>HN_BIG.aim+HN_WIN[2])this.bigSmash(3);return}
+    if(b.t<HN_BIG[b.ph])return;
+    if(b.ph==='charge'){b.ph='set';b.t=0;tone(N.C5,.35,0,'sawtooth',.05);tone(N.G5,.3,.15,'sawtooth',.05)}
+    else if(b.ph==='set'){b.ph='aim';b.t=0}
+    else{const pt=Math.round((500+1000*b.n/HN_FULL)*[1.5,1.2,1,.7][b.q]/100)*100;this.bs=null;this.dbl=false;this.ippon(pt);this.blow=true;this.om=1.1;this.shake=.4;
+      drum(.6,55,0,.6);drum(.4,40,.12,.3);confetti(W/2,this.oy()-S*.5,40);this.lastPoop=true;this.hold(1.3);spT=0;updSp()}},
+  // the time ran out during the big smash: let it finish first
+  outro(dt){if(!this.bs&&!this.blow)return false;this.update(dt,!!this.bs);return true},
   attack(dir){
-    this.sl=dir;this.swing=1;this.osw=1;this.shots.push({l:dir,t:0});
-    drum(.22,190,0,.3);tone(N.E6*(1+this.mc/HN_MASH*.5),.06,0,'square',.07);
-    award(20,this.lx(dir)+(Math.random()-.5)*S*.5,this.hy()-S*.5,'',0);
-    if(++this.mc>=HN_MASH){this.mc=0;this.dbl=false;this.ippon()}},
+    const b=this.bs;
+    if(b.ph==='aim'){const d=Math.abs(HN_BIG.aim-b.t);if(dir===0&&d<=HN_WIN[2])this.bigSmash(d<=HN_WIN[0]?0:d<=HN_WIN[1]?1:2);return}
+    if(b.ph!=='charge')return;
+    this.sl=dir;this.swing=1;this.shots.push({l:dir,t:0});
+    if(b.n<HN_FULL){b.n++;const k={7:'おおきい！',14:'でっかい！',20:'さいだい！'}[b.n];if(k){sfx.star();texts.push({x:W/2,y:H*.4,txt:k,l:.8,big:1})}}
+    drum(.22,190,0,.3);tone(N.C5*(1+b.n/HN_FULL),.07,0,'square',.07);
+    award(20,this.lx(dir)+(Math.random()-.5)*S*.5,this.hy()-S*.5,'',0)},
   press(dir){
     if(mode!=='play'||cutT>0)return;
-    if(this.mash()){this.attack(dir);return}
+    if(this.bs){this.attack(dir);return}
     if(this.lock>0)return;
     this.sl=dir;this.swing=1;
     if(this.st!=='in'){this.lock=.2;return}
@@ -2610,19 +2629,15 @@ const Hane={
     award([320,210,130][q],x,y-S*.35,smash?'スマッシュ！':['ぴったり！','いいね！','おしい！'][q],CH[ch].x2&&!smash);
     this.rally++;this.from=this.lane;this.win=smash||this.rally>=this.need;this.dbl=spOn()&&CH[ch].x2&&!smash;this.st='out';this.t=0;this.T=smash?.32:Math.max(.42,this.T*.62)},
   fail(txt){p.ink=3;sfx.snow();p.say='まっくろ〜！';p.sayT=1;miss(this.lx(this.lane),this.hy()-S*.5,txt);this.rally=0;this.need=4+Math.min(3,this.round);this.hold(1)},
-  ippon(){const pt=HN_IPPON*(this.dbl?2:1);this.won++;this.round++;this.om=2.2;this.rally=0;this.need=4+Math.min(3,this.round);score+=pt;updHud();sfx.star();setMood('happy',1.2);
-    texts.push({x:W/2,y:H*.36,txt:'いっぽん！ +'+pt,l:1.3,big:1,huge:1,col:'#ff4d6d'});for(let i=0;i<14;i++)parts.push({x:this.ox(),y:this.oy()-S*.6,vx:(Math.random()-.5)*300,vy:-Math.random()*250,l:.7,c:'#1d1b26',r:6});burst(this.ox(),this.oy()-S*.5,18,1);this.hold(spOn()&&(CH[ch].chop||CH[ch].slow)?.45:1.2)},
+  ippon(big){const pt=big||HN_IPPON*(this.dbl?2:1);this.won++;this.round++;this.om=2.2;this.rally=0;this.need=4+Math.min(3,this.round);score+=pt;updHud();sfx.star();setMood('happy',1.2);
+    texts.push({x:W/2,y:H*(big?.31:.36),txt:(big?'ドカーン！ +':'いっぽん！ +')+pt,l:1.3,big:1,huge:1,col:'#ff4d6d'});for(let i=0;i<14;i++)parts.push({x:this.ox(),y:this.oy()-S*.6,vx:(Math.random()-.5)*300,vy:-Math.random()*250,l:.7,c:'#1d1b26',r:6});burst(this.ox(),this.oy()-S*.5,18,1);this.hold(spOn()&&(CH[ch].chop||CH[ch].slow)?.45:1.2)},
   update(dt,play){
     this.swing=Math.max(0,this.swing-dt*4);this.osw=Math.max(0,this.osw-dt*3);if(this.lock>0)this.lock-=dt;if(p.ink>0)p.ink-=dt;
     this.px+=((this.swing>0||this.st==='in'?(this.swing>0?this.sl:this.px):0)-this.px)*Math.min(1,dt*16);
-    if(this.om>0){this.om-=dt;if(this.om<=0)this.oi=(this.oi+1)%3}
+    if(this.om>0){this.om-=dt;if(this.om<=0){this.oi=(this.oi+1)%3;this.blow=false}}if(this.shake>0)this.shake-=dt;
     for(const s of this.shots)s.t+=dt/.28;this.shots=this.shots.filter(s=>s.t<1);
     if(!play)return;
-    if(this.mash()){
-      // the shuttle in the air is swept away; if it was already the winning return, that point still counts
-      if(!this.mashing){this.mashing=true;this.mc=0;this.lock=0;if(this.st==='out'&&this.win)this.ippon();this.st='wait'}
-      return}
-    if(this.mashing){this.mashing=false;this.lastPoop=true;this.hold(1.1)} // a breather, and no poop first: hands are still mashing
+    if(this.bs){this.bigStep(dt);return}
     const r=spOn()&&CH[ch].slow?.55:1;
     if(this.st==='wait'){this.t-=dt;if(this.t<=0){const po=!spOn()&&this.round+this.rally>0&&Math.random()<.16&&!this.lastPoop;this.lastPoop=po;if(po)directorAlert();this.serve(po)}}
     else if(this.st==='in'){this.t+=dt*r;
@@ -2632,18 +2647,18 @@ const Hane={
   },
   resultText(){return `いっぽん ${this.won}かい・うちかえした ${hits}かい`},
   draw(){
-    const ox=this.ox(),oy=this.oy(),hy=this.hy(),R=S*.27,sp=mode==='play'&&spT>0,o=this.opp[this.oi],dir=o===3;
+    const ox=this.ox(),oy=this.oy(),hy=this.hy(),R=S*.27,sp=mode==='play'&&spT>0,o=this.opp[this.oi],dir=o===3,bs=this.bs;
+    g.save();if(this.shake>0)g.translate(Math.sin(elapsed*70)*S*.12*this.shake,Math.cos(elapsed*83)*S*.12*this.shake);
     // the court: a straw mat in perspective, the other side far away
     g.fillStyle='#dcc07f';g.beginPath();g.moveTo(this.lx(-1)-S*.9,GY+S*.24);g.lineTo(ox-S*1.05,oy+S*.02);g.lineTo(ox+S*1.05,oy+S*.02);g.lineTo(this.lx(1)+S*.9,GY+S*.24);g.closePath();g.fill();
     g.strokeStyle='#b8963f';g.lineWidth=3;g.stroke();
     const im=dir?null:this.om>0&&ok(moods[o].sad)?moods[o].sad:fulls[o],oh=S*1.05,sh=this.om>0?Math.sin(elapsed*50)*3:0;
+    g.save();if(this.blow){const u=1.1-this.om;g.translate(ox+u*W*.3,oy-S*.5-S*3.6*u);g.rotate(u*11);g.scale(1-u*.6,1-u*.6);g.translate(-ox,S*.5-oy)} // sent flying
     if(dir)drawDirector(g,ox+sh,oy-S*.5,S*1.25,1);
     else if(ok(im)){drawFull(im,ox+sh,oy+S*.05,oh);if(this.om>0){const iw=oh*im.naturalWidth/im.naturalHeight;drawInkFace(g,o,ox+sh-iw/2,oy+S*.05-oh,iw,oh)}}
-    drawHagoita(g,ox+S*.42,oy-S*.3,S*.42,.5-this.osw*1.3);
+    drawHagoita(g,ox+S*.42,oy-S*.3,S*.42,.5-this.osw*1.3);g.restore();
     // rally counter: how many more returns until they miss
-    if(this.mash()){const bw=S*1.7,bh=S*.17,by=oy+S*.06;g.fillStyle='rgba(11,26,61,.7)';g.strokeStyle='#fff';g.lineWidth=3;rrect(g,ox-bw/2,by,bw,bh,bh/2);g.fill();g.stroke();
-      if(this.mc){g.fillStyle='#ffe14d';rrect(g,ox-bw/2+3,by+3,Math.max(bh-6,(bw-6)*this.mc/HN_MASH),bh-6,(bh-6)/2);g.fill()}}
-    else if(mode==='play'&&this.om<=0){for(let i=0;i<this.need;i++){g.fillStyle=i<this.rally?'#f6c445':'rgba(11,26,61,.55)';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(ox+(i-(this.need-1)/2)*S*.2,oy-S*1.22,S*.07,0,7);g.fill();g.stroke()}}
+    if(!bs&&mode==='play'&&this.om<=0){for(let i=0;i<this.need;i++){g.fillStyle=i<this.rally?'#f6c445':'rgba(11,26,61,.55)';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(ox+(i-(this.need-1)/2)*S*.2,oy-S*1.22,S*.07,0,7);g.fill();g.stroke()}}
     // me, seen from behind the ring line
     const mx=W/2+this.px*Math.min(W*.27,S*2.1),me=p.ink>0&&ok(moods[ch].sad)?moods[ch].sad:moodT>0&&mood&&ok(moods[ch][mood])?moods[ch][mood]:fulls[ch],mh=S*1.08,my=GY+S*.38;
     if(sp)drawSpAura(mx,my-mh*.5,1);
@@ -2651,17 +2666,24 @@ const Hane={
     drawHagoita(g,mx+S*.45,my-S*.42,S*.6,.5-Math.sin(this.swing*Math.PI)*1.5);
     // the three places
     const coming=this.st==='in'&&this.kind==='hane';
-    for(const l of[-1,0,1]){const x=this.lx(l),on=coming&&l===this.lane;g.globalAlpha=on||!coming?1:.45;
-      if(l)arrowBtn(x,hy,R,l,on&&this.T-this.t<HN_WIN[0]);else starBtn(x,hy,R,on&&this.T-this.t<HN_WIN[0]);g.globalAlpha=1;
+    for(const l of[-1,0,1]){const x=this.lx(l),on=coming&&l===this.lane;hit=bs?bs.ph==='charge'&&this.swing>.6&&this.sl===l:on&&this.T-this.t<HN_WIN[0];g.globalAlpha=bs?(bs.ph==='charge'||!l?1:.3):on||!coming?1:.45;
+      if(l)arrowBtn(x,hy,R,l,hit);else starBtn(x,hy,R,hit||!!bs&&bs.ph==='aim'&&Math.abs(HN_BIG.aim-bs.t)<HN_WIN[1]);g.globalAlpha=1;
       if(on){const k=Math.max(0,(this.T-this.t)/this.T);g.strokeStyle='#fff';g.lineWidth=Math.max(4,R*.16);g.beginPath();g.arc(x,hy,R*(1.18+k*2),0,7);g.stroke()}}
-    // the hurricane: a stream of shuttles, and the call to keep pressing
-    for(const s of this.shots){const u=s.t,x0=this.lx(s.l);drawShuttle(g,x0+(ox-x0)*u,hy+(oy-S*.5-hy)*u-Math.sin(u*Math.PI)*H*.08,S*(.6-.3*u),Math.PI+u*9)}
-    if(this.mash()&&cutT<=0){g.textAlign='center';g.textBaseline='middle';outlined('れんだ！',W*.83,H*.36,S*.44*(1+.1*Math.sin(elapsed*20)),'#ffe14d')}
+    // the hurricane: little shuttles fly into the giant one, a meter on the left, and what to do now
+    if(bs){const[bx,by,z]=this.bigAt(),lv=bs.n/HN_FULL,c=bs.ph,fl=c==='fly'?Math.min(1,bs.t/HN_BIG.fly):0;
+      for(const s of this.shots){const u=s.t,x0=this.lx(s.l);drawShuttle(g,x0+(bx-x0)*u,hy+(by-z*.4-hy)*u,S*(.45-.2*u),u*9)}
+      if(!fl){g.lineCap='round';for(let j=0;j<5;j++){const a=elapsed*(9+lv*6)+j*1.3;g.strokeStyle=j%2?'rgba(233,120,58,.75)':'rgba(255,225,77,.7)';g.lineWidth=S*(.03+.03*lv);g.beginPath();g.ellipse(bx,by+z*.2-j*z*.26,z*(.34+j*.1),z*.1,0,a%(Math.PI*2),a%(Math.PI*2)+4.2);g.stroke()}}
+      drawShuttle(g,bx,by+(oy-S*.5-by)*fl,z*(1-.45*fl)*(1+(c==='charge'?this.swing*.12:Math.sin(elapsed*26)*.03)),fl?Math.PI+fl*6:Math.sin(elapsed*(7+lv*9))*(.12+.1*lv));
+      const mw=S*.24,mh=S*1.45,gx=Math.max(S*.12,this.lx(-1)-S*.75),gy=GY-S*2.9;g.fillStyle='rgba(11,26,61,.75)';g.strokeStyle='#fff';g.lineWidth=4;rrect(g,gx,gy,mw,mh,mw/2);g.fill();g.stroke();
+      if(bs.n){const h=Math.max(mw-8,(mh-8)*lv);g.fillStyle=lv>=1?'#ff4d6d':lv>=.7?'#ff9f43':'#ffe14d';rrect(g,gx+4,gy+mh-4-h,mw-8,h,(mw-8)/2);g.fill()}
+      if(c==='aim'){const k=Math.max(0,1-bs.t/HN_BIG.aim);g.strokeStyle='#ffe14d';g.lineWidth=Math.max(5,R*.22);g.beginPath();g.arc(ox,hy,R*(1.18+k*2.6),0,7);g.stroke()}
+      if(cutT<=0&&!fl){const now=c==='aim'&&HN_BIG.aim-bs.t<HN_WIN[1],t=c==='charge'?'れんだ！':c==='set'?'よーし…':now?'いまだ！':'★で ドカン！',ts=S*(c==='aim'&&!now?.36:.46)*(c==='charge'||now?1+.1*Math.sin(elapsed*20):1);
+        g.textAlign='center';g.textBaseline='middle';g.font=fontOf(ts,true);const tw=g.measureText(t).width;outlined(t,Math.min(W*.83,W-tw/2-S*.1),H*.36,ts,now?'#fff':'#ffe14d')}}
     // the shuttle (or the poop)
     if(this.st!=='wait'){const inn=this.st==='in',u=Math.min(1.25,this.t/this.T),a=inn?[ox+S*.4,oy-S*.6]:[this.lx(this.from),hy],b=inn?[this.lx(this.lane),hy]:[ox+S*.3,oy-S*.6],q=inn?u:1-u,
       x=a[0]+(b[0]-a[0])*u,y=a[1]+(b[1]-a[1])*u-Math.sin(Math.min(1,u)*Math.PI)*H*(inn?.2:.16),z=S*(.3+.3*q);
       if(this.kind==='prank'&&inn)drawItem(g,'prank',x,y,z*1.1,elapsed*8);else drawShuttle(g,x,y,z,inn?Math.sin(elapsed*9)*.3:Math.PI+Math.sin(elapsed*9)*.3)}
-    drawBubble(mx+S*.5,my-S*1.25)}
+    drawBubble(mx+S*.5,my-S*1.25);g.restore()}
 };
 /* ---------- ふくわらい: put the parts back on the face ----------
    Each part swings from side to side at its own height; any button lets it go. Close = points; a wild face is funny, never a failure.
@@ -2757,8 +2779,8 @@ const Fuku={
 function faceIm2(){const m=moodT>0&&mood&&moods[ch][mood];return ok(m)?m:fulls[ch]}
 
 // what each character's special does in these two games, and the tip shown while it lasts
-['れんだで どんどん こうげき！','はねが ゆっくり＋×2','ぜんぶ スマッシュ！'].forEach((q,i)=>CH[i].hane=q);['パーツの ゆれが ちいさくなる！','パーツが ゆっくり＋×2','3つ いっぺんに のせる！'].forEach((q,i)=>CH[i].fuku=q);
-['どの ボタンでも れんだ！','ゆっくりで 2ばい！','スマッシュで いっぽん！'].forEach((q,i)=>TIPS[i].hane=q);['まんなかに すいよせるよ！','ゆっくりで 2ばい！','つぎの かおは 3つ いっぺん！'].forEach((q,i)=>TIPS[i].fuku=q);
+['れんだで ためて ドカン！','はねが ゆっくり＋×2','ぜんぶ スマッシュ！'].forEach((q,i)=>CH[i].hane=q);['パーツの ゆれが ちいさくなる！','パーツが ゆっくり＋×2','3つ いっぺんに のせる！'].forEach((q,i)=>CH[i].fuku=q);
+['れんだで ためて ★で ドカン！','ゆっくりで 2ばい！','スマッシュで いっぽん！'].forEach((q,i)=>TIPS[i].hane=q);['まんなかに すいよせるよ！','ゆっくりで 2ばい！','つぎの かおは 3つ いっぺん！'].forEach((q,i)=>TIPS[i].fuku=q);
 
 // first page of the list = this season's new games, second page = the classics, then the 2-player games
 const GAMES=[Mochi,Hane,Fuku,Catch,Tree,Race,MochiDuo,Duel,Grab];
