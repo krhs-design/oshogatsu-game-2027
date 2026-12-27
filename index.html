@@ -2759,7 +2759,7 @@ function renderBoards(slide){
     const icon=r=>gm.id==='rhythm'?`<span class="dif">${'★'.repeat((+r.c||0)+1)}</span>`:`<img src="${CH[r.c]?.img||''}" alt="">`;
     const first=L[0]?`<div class="first"><span class="crown">👑</span>${icon(L[0])}<span class="who"><span class="nm">No.${esc(L[0].id)}</span><span class="s">${fmt(+L[0].s||0)}</span></span></div>`
       :`<div class="first empty"><span class="crown">👑</span><span class="none">まだ いないよ</span></div>`;
-    const rest=L.length>1?`<ol class="rest">${L.slice(1,3).map((r,k)=>rowHTML(r,k+1,null,gm.id)).join('')}</ol>`:`<div class="rest"><span class="none">${L.length?'2いを めざそう！':'いちばんのりを めざそう！'}</span></div>`;
+    const rest=L.length>1?`<ol class="rest">${L.slice(1,3).map((r,k)=>rowHTML(r,k+1,null,gm.id)).join('')}</ol>`:`<div class="rest"><span class="none">${L.length?'1いを めざそう！':'いちばんのりを めざそう！'}</span></div>`;
     return `<div class="feat"><h3>${gm.name}</h3>${ok(cv)?`<img class="cover" src="${cv.src}" alt="">`:`<canvas class="cover" width="640" height="440" data-g="${i}"></canvas>`}<div class="bot">${first}${rest}</div></div>`}).join('');
   el.querySelectorAll('canvas.cover').forEach(c=>{const x=c.getContext('2d');x.scale(2,2);GAMES[+c.dataset.g].thumb(x,320,220)});
   $('bpage').innerHTML=Array.from({length:pages},(_,k)=>`<i class="${k===pg?'on':''}"></i>`).join('');
